@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Xưởng lắp PC</title>
+<meta name="claude:search" content="Game tương tác lắp ráp máy tính. Người chơi chọn linh kiện theo ngân sách, kiểm tra tương thích, lắp từng món vào đúng chỗ rồi bấm nguồn để chấm điểm.">
+<style>
+:root{--bg:#e6eef0;--card:#fff;--ink:#142a33;--mute:#546b74;--line:#b7c9ce;--pcb:#0f5c4a;--gold:#e0a526;--bad:#b3362b;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1b20;--card:#172a31;--ink:#e4f0f2;--mute:#9bb4bb;--line:#34505a;--bad:#ff8a7d;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1b20;--card:#172a31;--ink:#e4f0f2;--mute:#9bb4bb;--line:#34505a;--bad:#ff8a7d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:16px}
+h1{margin:0;font-size:1.8rem;clear:both;padding-top:6px}h2{font-size:1rem;margin:16px 0 6px}
+.mute{color:var(--mute);margin:4px 0}
+button{font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:6px;padding:8px;cursor:pointer;text-align:left}
+button:focus-visible{outline:3px solid var(--gold)}
+button.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin:14px 0}
+.go{background:var(--pcb);border-color:var(--pcb);color:#fff;font-weight:700;padding:10px 18px}
+.case{background:var(--pcb);border:6px solid #56656b;border-radius:10px;padding:10px;display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.slot{min-height:68px;border:2px dashed #9fd8c6;background:#0003;color:#fff;text-align:center}
+.slot.full{border:2px solid var(--gold);background:#0006}
+#msg{min-height:3em;font-weight:600}
+.err{color:var(--bad)}
+.party{position:fixed;inset:0;pointer-events:none;overflow:hidden;background:linear-gradient(110deg,transparent 40%,#fff6 50%,transparent 60%) no-repeat;background-size:300% 100%;animation:sweep 1.2s 2 both}
+.party i{position:absolute;top:-12px;width:8px;height:12px;animation:fall 2.4s ease-in both}
+@keyframes sweep{from{background-position:100% 0}to{background-position:0 0}}@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+@media(prefers-reduced-motion:reduce){.party{display:none}}
+main:has(canvas){max-width:1280px;padding:8px}
+#wb,canvas{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}button{touch-action:manipulation}
+@media(max-width:700px),(pointer:coarse) and (max-height:700px){
+button{min-height:44px}#app div>p>button{font-size:12px;padding:4px 7px;min-height:38px}#snd,#shk{min-height:34px;font-size:12px;padding:4px 8px}
+.grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+body:has(#wb) h1{display:none}body:has(#wb) main{padding:4px 8px}body:has(#wb) #shk,body:has(#wb) #snd{margin-bottom:4px}
+#tip{font-size:13px;line-height:1.35;min-height:2.7em;margin:2px 0;clear:both}#msg{font-size:13px;margin:4px 0;min-height:1.4em}
+#app>.bar:last-child{position:sticky;bottom:env(safe-area-inset-bottom,0px);background:var(--bg);padding:8px 0;margin:0;z-index:5}}
+</style>
+</head>
+<body>
+<main>
+<button id="snd" style="float:right">🔊 Âm thanh</button>
+<button id="shk" style="float:right;margin-right:6px">📳 Rung: bật</button>
+<h1>Xưởng lắp PC</h1>
+<div id="app"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// [tên, giá (triệu), thuộc tính]
+const P={
+cpu:['CPU',[['Intel Core i3-14100F',2.5,{s:'1700',w:60,p:15,g:40}],['Intel Core i5-14400F',4,{s:'1700',w:65,p:25,g:65}],['AMD Ryzen 5 7600',5,{s:'AM5',w:65,p:30,g:70}],['Intel Core Ultra 5 245K',7.5,{s:'1851',w:125,p:35,g:80}],['AMD Ryzen 7 9800X3D',12,{s:'AM5',w:120,p:50,g:120}],['Intel Core i7-14700K',9.5,{s:'1700',w:125,p:45,g:110}],['Intel Core Ultra 7 265K',10,{s:'1851',w:125,p:45,g:110}],['AMD Ryzen 7 7800X3D',9,{s:'AM5',w:120,p:45,g:110}],['AMD Ryzen 9 9950X',15,{s:'AM5',w:170,p:55,g:110}]]],
+mb:['Mainboard',[['A620 mATX',2.5,{s:'AM5',r:5,f:'mATX'}],['B650 ATX',4,{s:'AM5',r:5,f:'ATX'}],['B760 mATX',2.6,{s:'1700',r:4,f:'mATX'}],['B760 ATX',3.5,{s:'1700',r:5,f:'ATX'}],['B860 ATX',4.5,{s:'1851',r:5,f:'ATX'}],['X870 ATX',8,{s:'AM5',r:5,f:'ATX'}],['Z790 ATX',7,{s:'1700',r:5,f:'ATX'}],['B860 mATX',3.8,{s:'1851',r:5,f:'mATX'}]]],
+ram:['RAM',[['16GB DDR4',1.5,{r:4,p:8}],['32GB DDR4',2.8,{r:4,p:11}],['16GB DDR5',3,{r:5,p:12}],['32GB DDR5',6,{r:5,p:16}],['64GB DDR5',11,{r:5,p:19}],['64GB DDR4',5,{r:4,p:13}]]],
+gpu:['Card đồ họa',[['Phổ thông 6GB',5,{w:100,p:25,l:170}],['Tầm trung 8GB',8,{w:150,p:40,l:240}],['Cận cao cấp 12GB',15,{w:250,p:65,l:300}],['Cao cấp 16GB',28,{w:320,p:90,l:336}],['Đầu bảng 24GB',38,{w:450,p:110,l:360}],['Phổ thông khá 8GB',6.5,{w:115,p:30,l:200}],['Tầm trung khá 12GB',12,{w:200,p:55,l:270}],['Cao cấp 12GB',21,{w:285,p:75,l:305}]]],
+ssd:['Ổ SSD',[['NVMe 500GB',1.2,{p:4}],['NVMe 1TB',2,{p:6}],['NVMe 1TB Gen4',2.6,{p:8}],['NVMe 2TB',4,{p:9}],['NVMe 4TB Gen4',8,{p:11}]]],
+hdd:['HDD phụ (tùy chọn)',[['Không lắp',0,{}],['HDD 1TB',1,{p:1}],['HDD 2TB',1.5,{p:2}],['HDD 4TB',2.4,{p:3}],['HDD 6TB',3.4,{p:3}],['HDD 8TB',4.5,{p:4}]]],
+cool:['Tản nhiệt',[['Tản khí mini',0.4,{c:70}],['Tản khí tháp đơn',0.6,{c:110}],['Tản khí tháp đôi',1.3,{c:180}],['AIO 240mm',2.2,{c:220,aio:1}],['AIO 360mm',3.5,{c:280,aio:1}],['Tản khí cao cấp',1.8,{c:220}]]],
+psu:['Nguồn',[['450W',1,{w:450}],['550W',1.3,{w:550}],['650W',1.7,{w:650}],['850W',2.8,{w:850}],['750W',2.2,{w:750}],['1000W',4,{w:1000}]]],
+case:['Vỏ case',[['mATX mini',0.8,{f:'mATX',l:250}],['mATX RGB',1.2,{f:'mATX',l:320,rgb:1}],['ATX thoáng khí',1.3,{f:'ATX',l:370}],['ATX kính RGB',2,{f:'ATX',l:360,rgb:1}],['mATX kính gọn',1.5,{f:'mATX',l:340,rgb:1}],['ATX Full Tower',3,{f:'ATX',l:420}]]]};
+const goals=[['Học tập, game nhẹ',22,60],['Chơi game 1440p',35,95],['Máy mạnh hết cỡ',60,140]];
+const app=document.getElementById('app');
+let goal,pick,miss,msg,bad;
+const isAio=()=>pick.cool!==undefined&&!!get('cool')[2].aio;
+const size=()=>[.5,1,1,2,4][pick.ssd]+[0,1,2,4,6,8][pick.hdd]||0;
+const orders=[
+['Chị Lan, dựng video',48,110,{say:'Cần RAM 32GB và tổng ổ cứng từ 3TB.',need:[[()=>[1,3,4,5].includes(pick.ram),'Khách cần RAM từ 32GB.'],[()=>size()>=3,'Khách cần tổng ổ cứng từ 3TB.']]}],
+['Anh Minh, streamer',50,120,{say:'Bắt buộc tản nước AIO và case RGB.',need:[[()=>isAio(),'Khách bắt buộc dùng tản nước AIO.'],[()=>get('case')[2].rgb,'Khách muốn case RGB.']]}],
+['Bạn Huy, nâng cấp máy cũ',22,105,{say:'Đã có sẵn máy, giữ món nào thì không tốn tiền. Cần SSD từ 1TB.',own:{cpu:2,mb:1,ram:2,gpu:1,ssd:0,hdd:0,cool:1,psu:1,case:2},need:[[()=>pick.ssd>0,'Khách cần SSD từ 1TB.']]}],
+['Cô Hoa, máy văn phòng',20,60,{say:'Gọn nhỏ: phải dùng case mATX và SSD từ 1TB.',need:[[()=>get('case')[2].f==='mATX','Khách muốn case mATX.'],[()=>pick.ssd>0,'Khách cần SSD từ 1TB.']]}]];
+orders.push(['Máy tính tự do',Infinity,0,{free:1,say:'Không giới hạn ngân sách, không yêu cầu sức mạnh. Vẫn kiểm tra tương thích.',need:[]}]);
+const FREE=2+orders.length,isFree=()=>!!(order&&order.free);
+let order,paste,xmp,crash,fixing;
+const get=k=>P[k][1][pick[k]];
+let used={},deals={},usedOff={},tested,fee,broke,fails=0;
+const price=(k,i)=>order&&order.own&&order.own[k]===i?0:P[k][1][i][1]*(1-(deals[k+i]||0))*(used[k]?1-usedOff[k]:1);
+const cost=()=>Object.keys(pick).reduce((a,k)=>a+price(k,pick[k]),fee||0);
+function deal(){used={};deals={};fee=0;for(const k in P)usedOff[k]=(30+Math.floor(Math.random()*11))/100;
+const all=Object.keys(P).flatMap(k=>P[k][1].map((x,i)=>x[1]?k+i:null)).filter(Boolean),n=1+Math.floor(Math.random()*2);
+while(Object.keys(deals).length<n)deals[all[Math.floor(Math.random()*all.length)]]=[.15,.2,.25][Math.floor(Math.random()*3)]}
+const tr=n=>(Math.round(n*10)/10).toLocaleString('vi-VN')+' triệu';
+const btn=(txt,act,cls='',off)=>`<button class="${cls}" data-a="${act}" ${off?'disabled':''}>${txt}</button>`;
+
+const KEY='xuong-pc-v1';
+const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));return{rec:d&&d.rec||{},cfg:d&&d.cfg||{}}}catch(e){return{rec:{},cfg:{}}}};
+const store=d=>{try{localStorage.setItem(KEY,JSON.stringify(d));return true}catch(e){return false}};
+let asking=false,partyTimer;
+const recText=n=>{const r=load().rec[n];return r?`<br><b>Kỷ lục ${r.best}/100, hoàn thành ${r.count} lần</b>`:'<br><span class="mute">Chưa hoàn thành</span>'};
+const stopTimers=()=>{clearInterval(timer);clearTimeout(timer);clearTimeout(partyTimer);on=false;document.querySelectorAll?.('.party').forEach(x=>x.remove())};
+function start(){goals.length=3;order=null;goal=null;pick={};
+app.innerHTML='<p class="mute">Chọn nhiệm vụ, mua linh kiện, tự tay lắp rồi bấm nguồn. Giá chỉ mang tính minh họa trong game.</p><p>'+btn(`<b>${orders[orders.length-1][0]}</b><br><span class="mute">${orders[orders.length-1][3].say}</span>${recText(orders[orders.length-1][0])}`,'goal:'+FREE,'on')+'</p><div class="grid">'+goals.concat(orders.slice(0,-1)).map((g,i)=>btn(`<b>${g[0]}</b><br>Ngân sách ${tr(g[1])}<br>Cần ${g[2]} điểm sức mạnh${g[3]?'<br><span class="mute">'+g[3].say+'</span>':''}${recText(g[0])}`,'goal:'+i)).join('')+'</div><p>'+(asking?'Xóa hết kỷ lục? '+btn('Xóa kỷ lục','wipe')+' '+btn('Giữ lại','home'):btn('Reset kỷ lục','ask'))+'</p>';asking=false}
+
+function problems(){const e=[],has=k=>k in pick,v=k=>get(k)[2];
+if(has('cpu')&&has('mb')&&v('cpu').s!==v('mb').s)e.push('CPU và mainboard khác socket.');
+if(has('ram')&&has('mb')&&v('ram').r!==v('mb').r)e.push('RAM sai đời so với mainboard.');
+if(has('mb')&&has('case')&&v('mb').f==='ATX'&&v('case').f==='mATX')e.push('Mainboard ATX không lắp vừa case mATX.');
+if(has('gpu')&&has('case')&&v('gpu').l>v('case').l)e.push(`Card dài ${v('gpu').l}mm, case chỉ chứa tối đa ${v('case').l}mm.`);
+if(has('psu')&&has('cpu')&&has('gpu')){const need=v('cpu').w+v('gpu').w+150;if(v('psu').w<need)e.push(`Nguồn yếu, nên từ ${need}W trở lên.`)}
+if(order)order.need.forEach(([f,m])=>{if(Object.keys(pick).length===9&&!f())e.push(m)});
+if(cost()>goals[goal][1])e.push('Vượt ngân sách.');return e}
+const neck=()=>{if(!('cpu' in pick&&'gpu' in pick))return 0;const d=get('gpu')[2].p-get('cpu')[2].g;return d>10?d:0};
+const power=()=>Object.keys(pick).reduce((a,k)=>a+(get(k)[2].p||0),0)-neck();
+const spec=a=>[a.s&&(a.s==='AM5'?'AM5':'LGA'+a.s),a.r&&'DDR'+a.r,a.f,a.l&&(a.f?'card ≤ ':'dài ')+a.l+'mm',a.c&&'tản tới '+a.c+'W',a.p&&'+'+a.p+' điểm',a.rgb&&'RGB'].filter(Boolean).join(', ');
+const KEYS=['cpu','mb','ram','gpu','ssd','hdd','cool','psu','case'];
+const PRESETS=[['Văn phòng, học tập giá rẻ',[0,2,0,0,0,0,0,0,0]],['Gaming 1080p / 1440p quốc dân',[2,1,2,1,1,0,1,1,2]],['Đồ họa, dựng video',[3,4,3,2,2,2,2,2,2]],['Siêu máy tính RGB',[4,1,3,4,3,3,3,3,3]],
+['Gaming Intel tiết kiệm',[1,2,0,1,1,0,1,1,1]],['Gaming 1440p X3D',[7,1,3,7,2,0,2,4,2]],['Intel cao cấp RGB',[6,4,3,3,3,2,3,3,3]],['Trạm làm việc 64GB',[8,5,4,2,4,5,4,3,5]]];
+function presets(){if(!isFree())return '';return '<h2>Cấu hình gợi ý</h2><div class="grid">'+PRESETS.map(([n,v],j)=>{const cost=v.reduce((a,i,x)=>a+P[KEYS[x]][1][i][1]*(1-(deals[KEYS[x]+i]||0)),0),pow=v.reduce((a,i,x)=>a+(P[KEYS[x]][1][i][2].p||0),0),sel=v.every((i,x)=>pick[KEYS[x]]===i&&!used[KEYS[x]]);return btn(`<b>${n}</b><br><span class="mute">${tr(cost)}, ${pow} điểm sức mạnh</span>`,'preset:'+j,sel?'on':'')}).join('')+'</div>'}
+function shop(){const e=problems(),full=Object.keys(pick).length===Object.keys(P).length;
+const saved=load().cfg[goals[goal][0]];app.innerHTML=presets()+(saved?`<p>${btn('Nạp cấu hình đã lưu','loadcfg')}</p>`:'')+(order?`<p><b>Yêu cầu:</b> ${order.say}</p>`:'')+(pick.cpu>=0&&pick.cool>=0&&get('cool')[2].c<get('cpu')[2].w?'<p class="err">Cảnh báo: tản yếu hơn mức nhiệt của CPU.</p>':'')+`<p class="mute">${goals[goal][0]}: đã chi <b>${tr(cost())}</b>${isFree()?'':' / '+tr(goals[goal][1])}, sức mạnh thực tế ${power()}${isFree()?'':' / '+goals[goal][2]}</p><p class="mute">Hàng cũ rẻ hơn 30–40% nhưng mỗi món có 15% khả năng lỗi ẩn.</p>`+
+(neck()?`<p class="err">Nghẽn cổ chai: CPU quá yếu so với card, mất ${neck()} điểm sức mạnh.</p>`:'')+
+Object.entries(P).map(([k,[n,list]])=>`<h2>${n}</h2><div class="grid">${list.map((x,i)=>btn(`${x[0]}<br><span class="mute">${spec(x[2])}</span><br><b>${tr(price(k,i))}</b>${deals[k+i]?` 🔥 giảm ${deals[k+i]*100}%`:''}`,`buy:${k}:${i}`,pick[k]===i?'on':'')).join('')}</div><p>${btn((used[k]?'✔ Đang mua hàng cũ':'Mua hàng cũ')+` (rẻ hơn ${Math.round(usedOff[k]*100)}%)`,'used:'+k,used[k]?'on':'')}</p>`).join('')+
+`<p class="err">${e.join('<br>')}</p><div class="bar">${btn('Đổi nhiệm vụ','home')}${btn(full?'Bắt đầu lắp':'Chọn đủ 9 món để lắp','build','go',!full||e.length)}</div>`}
+
+// Bàn lắp: mỗi bước là [kiểu, hướng dẫn, dữ liệu]
+let step,sub,rot,amt,timer,drag,on;
+const R=(x,y,w,h,f,ex='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${f}" ${ex}/>`;
+const T=(x,y,t,s=9,f='#fff')=>`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" text-anchor="middle">${t}</text>`;
+const C=(x,y,r,f,ex='')=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" ${ex}/>`;
+const fan=(x,y,r,spin)=>C(x,y,r,'#222','stroke="#888" stroke-width="3"')+`<g>${[0,60,120,180,240,300].map(a=>`<path d="M${x} ${y}q${r*.7} ${-r*.5} ${r*.8} 0z" fill="#777" transform="rotate(${a} ${x} ${y})"/>`).join('')}${spin?`<animateTransform attributeName="transform" type="rotate" from="0 ${x} ${y}" to="360 ${x} ${y}" dur=".5s" repeatCount="indefinite"/>`:''}</g>`+C(x,y,5,'#e0a526');
+// linh kiện vẽ quanh gốc (0,0)
+const ART={
+cpu:()=>R(-27,-27,54,54,'#2f7d4f')+R(-19,-19,38,38,'#c9ced1')+'<path d="M-26 26v-11l11 11z" fill="#ffd23f"/>'+T(0,3,'CPU',10,'#222'),
+ram:()=>R(-4,-50,8,100,'#2b2f36')+R(-4,-50,3,100,'#c0392b')+R(3,-46,2,40,'#e0a526')+R(3,2,2,44,'#e0a526'),
+ssd:()=>R(-50,-7,100,14,'#1d2b53')+R(-40,-5,22,10,'#111')+R(-12,-5,22,10,'#111')+R(46,-7,4,14,'#e0a526')+T(30,3,'M.2'),
+cool:()=>R(-42,-42,84,84,'#b8c0c4')+fan(0,0,34),
+psu:()=>R(-65,-18,130,36,'#333')+fan(-40,0,14)+T(20,4,'Nguồn PSU',11),
+mb:()=>R(-45,-55,90,110,'#14624f')+R(-20,-38,26,26,'#aaa')+R(16,-45,14,45,'#111')+R(-35,10,65,6,'#111'),
+gpu:()=>R(-85,-17,170,34,'#3a3f47')+fan(-40,0,14)+fan(20,0,14)+R(-70,17,110,5,'#e0a526')+R(-93,-22,8,48,'#ccc')+T(62,3,'GPU'),
+atx:()=>R(-8,-27,16,54,'#eee')+T(0,3,'24',9,'#222'),
+eps:()=>R(-19,-8,38,16,'#ddd')+T(0,3,'CPU 8',8,'#222'),
+pcie:()=>R(-17,-8,34,16,'#222','stroke="#ccc"')+T(0,3,'PCIe',8),
+fp:()=>R(-21,-7,42,14,'#d35400')+T(0,3,'F_PANEL',8)};
+const at=(k,x,y)=>`<g transform="translate(${x} ${y})">${ART[k]()}</g>`;
+const sc=[[115,65],[165,115],[165,65],[115,115]], mbs=[[48,28],[262,292],[262,28],[48,292]];
+const STEPS=[
+['tap','Gạt cần giữ socket lên để mở.',{p:[[180,100]]}],
+['drag','Kéo CPU vào socket. Chạm vào CPU để xoay cho tam giác vàng nằm góc dưới bên trái.',{k:'cpu',to:[140,90]}],
+['tap','Hạ cần gạt để khóa CPU.',{p:[[180,100]]}],
+['tap','Bật lẫy các khe RAM.',{p:[[217,42]]}],
+['drag','Cắm thanh RAM thứ nhất vào khe A2 (khe thứ 2 tính từ CPU).',{k:'ram',to:[206,95],why:'Dual channel thường dùng khe 2 và 4, hãy chọn khe A2.'}],
+['drag','Cắm thanh RAM thứ hai vào khe B2 (khe thứ 4).',{k:'ram',to:[228,95],why:'Thanh thứ hai vào khe B2 để chạy dual channel.'}],
+['drag','Cắm SSD vào khe M.2.',{k:'ssd',to:[150,160]}],
+['tap','Siết vít giữ SSD.',{p:[[203,160]]}],
+['hold','Nhấn giữ trên CPU để bóp keo, thả khi thanh đo ở vùng xanh.',{}],
+['drag','Đặt tản nhiệt lên CPU.',{k:'cool',to:[140,90]}],
+['tap','Siết 4 vít tản nhiệt theo đường chéo, từng vít theo dấu sáng.',{p:sc}],
+['drag','Sang case. Đặt nguồn vào khoang dưới.',{k:'psu',to:[90,325]}],
+['tap','Vặn 4 chốt đỡ (standoff) để main không chạm vỏ gây chập.',{p:mbs}],
+['drag','Đặt mainboard vào case.',{k:'mb',to:[155,160]}],
+['tap','Bắt 4 vít cố định mainboard.',{p:mbs}],
+['drag','Cắm card đồ họa vào khe PCIe x16 trên cùng.',{k:'gpu',to:[155,195],why:'Card đồ họa cần khe PCIe x16 trên cùng.'}],
+['drag','Cắm dây 24 chân cấp điện cho mainboard.',{k:'atx',to:[258,105]}],
+['drag','Cắm dây 8 chân cấp điện cho CPU ở góc trên trái.',{k:'eps',to:[74,34]}],
+['drag','Cắm dây PCIe cấp điện cho card.',{k:'pcie',to:[225,174]}],
+['drag','Cắm dây nút nguồn vào F_PANEL.',{k:'fp',to:[230,290]}],
+['tap','Xong phần lắp. Bấm nút nguồn trên case.',{p:[[320,30]]}]];
+const has=n=>step>n;
+function scene(){const inCase=step>=11,board=!inCase||has(13);let s=R(0,0,360,350,inCase?'#56656b':'#8a6a45')+(inCase?R(12,12,286,286,'#2c363b')+R(12,302,336,44,'#1c2226'):T(320,20,'Bàn lắp',10));
+if(board){s+=R(40,20,230,280,'#14624f')+R(42,45,22,90,'#999')+R(110,60,60,60,'#ddd')+T(140,93,'SOCKET',9,'#333');
+[195,206,217,228].forEach(x=>s+=R(x-4,45,8,100,'#111'));
+s+=R(100,152,108,16,'#222')+R(60,190,190,10,'#111','stroke="#ccc"')+R(60,250,60,8,'#111')+R(252,78,12,54,'#111')+R(55,26,38,16,'#111')+R(209,283,42,14,'#111')+T(140,215,'PCIEX16')+T(212,39,'A1 A2 B1 B2',7);
+s+=`<line x1="178" y1="120" x2="${has(0)&&!has(2)?205:178}" y2="${has(0)&&!has(2)?65:65}" stroke="#eee" stroke-width="4"/>`;
+if(has(1))s+=at('cpu',140,90);if(has(4))s+=at('ram',206,95);if(has(5))s+=at('ram',228,95);if(has(6))s+=at('ssd',150,160);
+if(has(8)&&!has(9))s+=C(140,90,amt/4,'#cfd4d8');if(has(9))s+=at('cool',140,90)}
+if(has(11))s+=at('psu',90,325);
+if(has(15))s+=at('gpu',155,195);
+['atx','eps','pcie','fp'].forEach((k,i)=>{if(has(16+i)){const d=STEPS[16+i][2].to;s+=`<path d="M90 310 Q330 310 ${d}" fill="none" stroke="#111" stroke-width="5"/>`+at(k,...d)}});
+if(inCase)s+=C(320,30,13,has(19)?'#3ddc84':'#222')+T(320,34,'⏻',13);
+if(inCase&&get('case')[2].rgb)s+='<rect x="6" y="6" width="348" height="342" rx="8" fill="none" stroke="#f0f" stroke-width="5"><animate attributeName="stroke" values="#f36;#3f9;#39f;#f36" dur="3s" repeatCount="indefinite"/></rect>';
+return s}
+function draw(){const [type,text,d]=STEPS[step];let s=scene()+R(0,350,360,90,'#263238');
+if(type==='tap'){const list=d.p.length>1?[d.p[sub]]:d.p;list.forEach(p=>s+=C(...p,11,'#ffd23f88','stroke="#ffd23f" stroke-width="2"'));s+=T(180,398,'Chạm vào vòng tròn vàng',13)}
+if(type==='drag')s+=`<g id="part" transform="translate(180 395) rotate(${rot})" style="cursor:grab">${R(-30,-30,60,60,'transparent')}${ART[d.k]()}</g>`;
+if(type==='hold')s+=R(80,385,200,18,'#111')+R(150,385,60,18,'#1e8f55')+R(80,385,amt*2,18,'#cfd4d8','opacity=".8"')+T(180,425,'Lượng keo',12);
+document.getElementById('wb').innerHTML=s;
+document.getElementById('tip').textContent=`Bước ${step+1}/${STEPS.length}: ${text}`;
+const m=document.getElementById('msg');m.textContent=msg;m.className=bad?'err':''}
+function next(){msg='Tốt, làm tiếp bước sau.';bad=false;sub=0;amt=step===8?amt:0;step++;rot=step===1?180:0;if(fixing&&step===11){fixing=false;step=STEPS.length;result()}else if(step===STEPS.length)result();else draw()}
+function fail(t){miss++;msg=t;bad=true;draw()}
+function build(){crash=0;xmp=false;fixing=false;tested=0;fails=0;fee=0;step=0;sub=0;rot=0;amt=0;miss=0;msg='';bad=false;bench()}
+function bench(){app.innerHTML='<p id="tip" style="font-weight:700;min-height:3em"></p><svg id="wb" viewBox="0 0 360 440" style="width:100%;max-height:72vh;touch-action:none;user-select:none"></svg><p id="msg" aria-live="polite"></p>'+btn('Đổi linh kiện','shop');
+const sv=document.getElementById('wb');
+const pt=e=>{if(e.p)return e.p;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(sv.getScreenCTM().inverse());return[p.x,p.y]};
+const near=(a,b,r)=>Math.hypot(a[0]-b[0],a[1]-b[1])<r;
+sv.onpointerdown=e=>{const [type,,d]=STEPS[step],p=pt(e);e.p||sv.setPointerCapture(e.pointerId);
+if(type==='tap'){const t=d.p.length>1?d.p[sub]:d.p[0];if(near(p,t,22)){if(++sub>=d.p.length)next();else draw()}else if(d.p.some(q=>near(p,q,18)))fail('Chưa đúng thứ tự, vặn vít ở vòng sáng.')}
+else if(type==='drag'){if(near(p,[180,395],90))drag={start:p,moved:false}}
+else if(near(p,[140,90],45)){amt=0;on=true;clearInterval(timer);timer=setInterval(()=>{amt=Math.min(100,amt+3);draw()},80)}};
+sv.onpointermove=e=>{if(!drag)return;const p=pt(e);if(!near(p,drag.start,8))drag.moved=true;const isMb=STEPS[step][2].k==='mb',big=isMb&&p[1]<350,q=big?[p[0],Math.min(p[1],160)]:p;drag.p=q;if(isMb)document.getElementById('mbs').setAttribute('transform',`scale(${big?1:.3})`);document.getElementById('part').setAttribute('transform',`translate(${q}) rotate(${rot})`)};
+sv.onpointerup=sv.onpointercancel=()=>{if(on){stopTimers();if(amt>=10){paste=amt;next()}else{amt=0;fail('Chưa có keo, nhấn giữ lâu hơn.')}return}
+if(!drag)return;const g=drag;drag=null;const d=STEPS[step][2];
+if(!g.moved){if(d.k==='cpu')rot=(rot+90)%360;draw();return}
+if(d.k==='ram'?Math.abs(g.p[0]-d.to[0])<(globalThis.matchMedia?.('(pointer:coarse)').matches?8:6)&&Math.abs(g.p[1]-d.to[1])<35:near(g.p,d.to,globalThis.matchMedia?.('(pointer:coarse)').matches?42:30)){if(rot)fail('CPU đang lệch hướng, cắm vậy sẽ cong chân. Xoay lại cho đúng.');else next()}
+else if(g.p[1]<350)fail(d.why||'Chưa đúng vị trí.');else draw()}}
+
+function result(){
+if(!tested){tested=1;broke=Object.keys(pick).filter(k=>used[k]&&price(k,pick[k])&&Math.random()<.15)}
+if(broke.length){const k=broke[0];app.innerHTML=`<h2 class="err">Máy không lên hình</h2><p>${P[k][0]} cũ “${get(k)[0]}” bị lỗi ẩn. Hãy đổi trả.</p><div class="bar">${btn('Đổi hàng mới (bù tiền chênh lệch)','fix:new','go')}${btn('Đổi món cũ khác (phí 0,3 triệu)','fix:old')}</div>`;return}
+powerOn()}
+const screen=(bg,html)=>{app.innerHTML=`<div style="background:${bg};color:#fff;border:8px solid #222;border-radius:10px;padding:16px;min-height:260px">${html}</div>`};
+const scr=(t,act)=>btn(t,act,'go');
+const quick=()=>`<p>${btn('Bỏ qua cài đặt','skip')} ${btn('Chơi lại nhanh','home')}</p>`;
+function boot(){screen('#0b2a8a',`<h2>BIOS</h2><p>RAM đang chạy tốc độ mặc định.</p><p>${btn(get('ram')[2].r===5&&get('cpu')[2].s==='AM5'?'EXPO: '+(xmp?'Bật':'Tắt'):'XMP: '+(xmp?'Bật':'Tắt'),'xmp',xmp?'on':'')}</p>${scr('Lưu và thoát','usb')}${quick()}`)}
+function install(n){if(n===undefined){screen('#000',`<p>Không tìm thấy hệ điều hành.</p>${scr('Cắm USB cài Windows','inst')}${quick()}`);return}
+screen('#1565c0',`<h2>Đang cài Windows… ${n}%</h2><progress max="100" value="${n}" style="width:100%"></progress>${quick()}`);
+timer=setTimeout(()=>n<100?install(n+10):desktop(),250)}
+function desktop(){screen('#0f6d7a',`<h2>Desktop</h2><p>Windows đã cài xong.</p>${scr('Chạy Benchmark 3D','bench')}`)}
+const temp=()=>Math.round(35+45*get('cpu')[2].w/get('cool')[2].c+(paste<35?35:paste>65?8:0));
+function run(){const t=temp(),g=Math.round(55+get('gpu')[2].w/15+(pick.case===0?8:0)),fps=Math.round(power()*1.4*(xmp?1:.9));
+if(t>=95){crash++;screen('#0067b8',`<p style="font-size:3rem;margin:0">:(</p><h2>Máy sập vì quá nhiệt</h2><p>CPU ${t}°C. ${paste<35?'Keo tản nhiệt quá ít. ':''}${get('cool')[2].c<get('cpu')[2].w?'Tản nhiệt quá yếu.':''}</p>${scr('Tra lại keo','repaste')} ${scr('Đổi tản nhiệt','coolers')}`);return}
+const ok=power()>=goals[goal][2],over=cost()>goals[goal][1],score=Math.max(0,100-miss*8-fails*5-crash*10-(xmp?0:5)-(ok?0:30)-(over?10:0));
+const why=[[miss*8,`Lắp sai ${miss} lần`],[fails*5,`${fails} linh kiện lỗi`],[crash*10,`Sập máy ${crash} lần`],[xmp?0:5,'Chưa bật XMP/EXPO'],[ok?0:30,'Chưa đủ sức mạnh'],[over?10:0,'Vượt ngân sách']].filter(x=>x[0]).map(x=>`<li>${x[1]}: −${x[0]}</li>`).join('');
+const d=load(),n=goals[goal][0],r=d.rec[n]||{best:0,count:0};d.rec[n]={best:Math.max(r.best,score),count:r.count+1};store(d);
+screen('#111',`<h2>Benchmark: ${fps} FPS</h2><p>CPU ${t}°C, GPU ${g}°C${paste>65?'<br>Keo hơi nhiều, nhiệt cao hơn một chút.':''}${xmp?'':'<br>Chưa bật XMP/EXPO: mất 10% FPS, trừ 5 điểm.'}</p><p style="font-size:2.2rem;margin:0"><b>${score}/100</b></p><p>Sức mạnh ${power()}${isFree()?'':'/'+goals[goal][2]}, lắp sai ${miss} lần, lỗi linh kiện ${fails}, sập máy ${crash} lần. ${isFree()?'Tổng chi '+tr(cost())+'.':over?'Vượt ngân sách.':'Còn dư '+tr(goals[goal][1]-cost())+'.'}</p>${why?`<ul>${why}</ul>`:'<p>Không bị trừ điểm nào.</p>'}<p>${scr('Lưu cấu hình','save')} ${scr('Chơi lại cùng cấu hình','again')}</p>${scr('Chơi lại','home')} ${scr('Nâng cấp cấu hình','shop')}`)}
+function coolers(){screen('#263238','<h2>Chọn tản mới</h2>'+P.cool[1].map((x,i)=>`<p>${btn(x[0]+', tản tới '+x[2].c+'W, '+tr(price('cool',i))+(used.cool&&price('cool',i)?' (hàng cũ)':'')+(deals['cool'+i]?' 🔥 giảm '+deals['cool'+i]*100+'%':''),'newcool:'+i,'',i===pick.cool)}</p>`).join('')+btn('Giữ tản cũ, chỉ tra lại keo','repaste'))}
+function redo(){fixing=true;step=8;sub=0;rot=0;amt=0;msg='Đã tháo tản và lau sạch keo cũ.';bad=false;bench();draw()}
+app.onclick=ev=>{clearInterval(timer);on=false;const b=ev.target.closest('button');if(!b)return;const [a,k,i]=b.dataset.a.split(':');
+if(a==='home')start();
+else if(a==='goal'){goal=+k;const all=goals.concat(orders);order=all[goal][3];if(goal>2){goals[3]=all[goal];goal=3}pick={hdd:0,...(order&&order.own)};deal();shop()}
+else if(a==='buy'){pick[k]=+i;const y=scrollY;shop();scrollTo(0,y)}
+else if(a==='shop'){fee=0;shop()}
+else if(a==='used'){used[k]=!used[k];const y=scrollY;shop();scrollTo(0,y)}
+else if(a==='bios')boot();else if(a==='ask'){asking=true;start()}
+else if(a==='wipe'){const d=load();d.rec={};store(d);start()}
+else if(a==='save'){const d=load();d.cfg[goals[goal][0]]={pick:{...pick},used:{...used}};b.textContent=store(d)?'Đã lưu cấu hình':'Trình duyệt không cho lưu'}
+else if(a==='loadcfg'){const c=load().cfg[goals[goal][0]];pick={...c.pick};used={...c.used};shop()}
+else if(a==='again'){fee=0;build();draw();scrollTo(0,0)}
+else if(a==='preset'){used={};pick=Object.fromEntries(KEYS.map((n,x)=>[n,PRESETS[+k][1][x]]));const y=scrollY;shop();scrollTo(0,y)}
+else if(a==='skip')desktop();else if(a==='xmp'){xmp=!xmp;boot()}
+else if(a==='usb')install();else if(a==='inst')install(0);else if(a==='bench')run();
+else if(a==='repaste')redo();else if(a==='coolers')coolers();else if(a==='newcool'){pick.cool=+k;if(used.cool&&price('cool',pick.cool)&&Math.random()<.15)broke=['cool'];redo()}
+else if(a==='fix'){const c=broke[0];fails++;if(k==='new'){used[c]=false;broke.shift()}else{fee+=.3;if(Math.random()>=.15)broke.shift()}result()}
+else if(a==='build'){build();draw();scrollTo(0,0)}};
+// ===== Âm thanh và hiệu ứng =====
+let ac,buf,fanNode,mute=false,live=false,shake=true,lastSub=0;
+const audio=()=>{const A=globalThis.AudioContext||globalThis.webkitAudioContext;if(!A||mute)return null;if(!ac){ac=new A;buf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}ac.resume();return ac};
+function tone(f,dur,type='square',at=0,vol=.08){const c=audio();if(!c)return;const o=c.createOscillator(),g=c.createGain(),t=c.currentTime+at;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur)}
+function noise(dur,freq,type='bandpass',vol=.2){const c=audio();if(!c)return;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();s.buffer=buf;s.loop=true;f.type=type;f.frequency.value=freq;g.gain.value=vol;s.connect(f).connect(g).connect(c.destination);s.start();if(dur)s.stop(c.currentTime+dur);return s}
+const sfx={clack(){noise(.04,2500);tone(180,.07,'square',.03)},screw(){for(let i=0;i<8;i++)tone(130+i*8,.04,'sawtooth',i*.035,.06)},thunk(){tone(110,.12,'triangle',0,.25);noise(.05,900)},bad(){tone(140,.18);tone(95,.25,'square',.12)},win(){[523,659,784,1047].forEach((f,i)=>tone(f,.25,'triangle',i*.12,.15))}};
+const fanStop=()=>{if(fanNode){fanNode.stop();fanNode=null}};
+const fanStart=v=>{fanStop();fanNode=noise(0,420,'lowpass',v)};
+// đồ họa
+const glow=(x,y,w,h,d=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#3cf"><animate attributeName="fill" values="#f36;#fd3;#3f9;#3cf;#b6f;#f36" dur="3s" begin="-${d}s" repeatCount="indefinite"/></rect>`;
+ART.ram=()=>R(-4,-50,8,100,'#2b2f36')+glow(-5,-50,4,100)+R(1,-46,3,92,'#8a9197')+R(3,-46,2,40,'#e0a526')+R(3,2,2,44,'#e0a526');
+ART.gpu=()=>{const three=get('gpu')[2].p>=65;return R(-85,-19,170,38,'#3a3f47','stroke="#777"')+(three?[-52,-4,44]:[-40,24]).map(x=>fan(x,-2,15,live)).join('')+(live?glow(-75,15,140,3):R(-75,15,140,3,'#666'))+R(-93,-22,8,48,'#ccc')+C(75,-10,3,live?'#3f6':'#333')+T(73,8,'GPU',8)};
+ART.cool=()=>isAio()?C(0,0,27,'#171b20','stroke="#aaa" stroke-width="3"')+C(0,0,19,'none',`stroke="${live?'#3cf':'#567'}" stroke-width="4"`)+T(0,4,'AIO',11):R(-42,-42,84,84,'#b8c0c4')+[-36,-24,24,36].map(x=>R(x-2,-42,3,84,'#8b949a')).join('')+fan(0,0,30,live);
+ART.mb=()=>`<g id="mbs" transform="scale(.3)"><g transform="translate(-155 -160)">`+R(40,20,230,280,'#14624f','stroke="#e0a526" stroke-width="2"')+R(42,45,22,90,'#999')+R(110,60,60,60,'#ddd')+[195,206,217,228].map(x=>R(x-4,45,8,100,'#111')).join('')+R(60,190,190,10,'#111','stroke="#ccc"')+R(60,250,60,8,'#111')+R(252,78,12,54,'#111')+R(55,26,38,16,'#111')+R(209,283,42,14,'#111')+at('cpu',140,90)+at('ram',206,95)+at('ram',228,95)+at('ssd',150,160)+at('cool',140,90)+'</g></g>';
+const baseScene=scene;
+scene=function(){let s=baseScene();if(isAio()&&has(9)&&(step<11||has(13))){const tube=d=>`<path d="${d}" fill="none" stroke="#111" stroke-width="9" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#555" stroke-width="2"/>`;
+s+=R(272,35,26,140,'#222','stroke="#999"')+fan(285,70,12,live)+fan(285,140,12,live)+tube('M152 66C170 8 250 15 276 42')+tube('M164 80C225 55 225 190 275 165')+at('cool',140,90)}
+if(live)s+=R(14,14,282,4,'#fff')+glow(14,14,282,4,1);return s};
+function powerOn(){step=STEPS.length;live=true;
+screen('#111',`<svg viewBox="0 0 360 350" style="width:100%;max-height:60vh">${scene()}</svg><p>Bíp! Máy đã POST, quạt quay và đèn sáng.</p>${scr('Vào BIOS','bios')}`);
+live=false;tone(1000,.18,'square',.2);fanStart(.06)}
+const baseDraw=draw;draw=function(){baseDraw();if(on)noise(.09,5000,'highpass',.08);if(sub>lastSub)sfx.screw();lastSub=sub};
+const baseNext=next;next=function(){const [type]=STEPS[step];if(type==='drag')sfx.thunk();else if([7,10,12,14].includes(step))sfx.screw();else if(type==='tap')sfx.clack();lastSub=0;baseNext()};
+const baseFail=fail;fail=function(t){sfx.bad();baseFail(t);if(!shake)return;globalThis.navigator?.vibrate?.(60);if(!globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches)app.animate?.([0,-9,8,-6,4,0].map(x=>({transform:`translateX(${x}px)`})),{duration:300})};
+const baseRun=run;run=function(){fanStart(.14);baseRun();const m=app.innerHTML.match(/<b>(\d+)\/100/);if(!m){fanStop();sfx.bad();return}
+if(+m[1]>=85){sfx.win();app.innerHTML+='<div class="party">'+Array.from({length:30},(_,i)=>`<i style="left:${i*3.4}%;animation-delay:${i%7*.12}s;background:hsl(${i*47},90%,60%)"></i>`).join('')+'</div><p style="text-align:center;font-weight:700">Xuất sắc! '+(isFree()?'Cấu hình chạy rất tốt.':'Khách hàng rất hài lòng.')+'</p>';partyTimer=setTimeout(()=>document.querySelectorAll?.('.party').forEach(x=>x.remove()),3500)}};
+app.addEventListener?.('click',e=>{const a=e.target.closest('button')?.dataset.a||'';audio();if(/^(home|shop|coolers|repaste|again)/.test(a))fanStop()},true);
+document.getElementById('snd').onclick=e=>{mute=!mute;if(mute)fanStop();e.target.textContent=mute?'🔇 Đã tắt tiếng':'🔊 Âm thanh'};
+document.getElementById('shk').onclick=e=>{shake=!shake;e.target.textContent='📳 Rung: '+(shake?'bật':'tắt')};
+// ===== Lớp 3D: chỉ đọc trạng thái game; không có Three.js/WebGL thì giữ bản 2D =====
+(()=>{const T=globalThis.THREE;let ren;try{ren=new T.WebGLRenderer({antialias:true})}catch(e){return}
+const cv=ren.domElement,TOUCH=!!globalThis.matchMedia?.('(pointer:coarse)').matches,SMALL=()=>TOUCH||innerWidth<700;cv.oncontextmenu=e=>e.preventDefault();cv.style.cssText='width:100%;display:block;touch-action:none;border-radius:10px';ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.setPixelRatio(Math.min(devicePixelRatio,globalThis.matchMedia?.('(pointer:coarse)').matches?1.5:2));
+let sc,cam,parts,fans,levers,screws,ghost,gk,mark,blob,nozzle,tool,flows,glass,rgb,mode,dead=false,shakeT=0,toolT=9,prev=[0,0],view={th:0,phi:0,z:1},cur;
+const V=(x,y,h=0)=>new T.Vector3(x-180,h,y-175),METAL=[0xc9ced1,0xb8c0c4,0x999999,0xdddddd,0xc9a227,0xbbbbbb,0xcccccc,0xe0a526,0x8b939a],mats={};
+const mat=c=>mats[c]=mats[c]||new T.MeshStandardMaterial({color:c,roughness:METAL.includes(c)?.32:.82,metalness:METAL.includes(c)?.75:.05});
+const add=(g,geo,c,x=0,y=0,z=0)=>{const m=new T.Mesh(geo,c.isMaterial?c:mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=!c.isMaterial;g.add(m);return m};
+const box=(g,w,h,d,c,x=0,y=0,z=0)=>add(g,new T.BoxGeometry(w,h,d),c,x,y,z),cyl=(g,r,h,c,x=0,y=0,z=0)=>add(g,new T.CylinderGeometry(r,r,h,24),c,x,y,z);
+let W,floor,upr=false,use2d=false;
+const G=(p,x,y,h=0)=>{const g=new T.Group;g.position.copy(V(x,y,h));p.add(g);return g};
+function fan(g,r,x,y,z){const f=new T.Group;f.position.set(x,y,z);g.add(f);add(f,new T.TorusGeometry(r,2,8,28),rgb).rotation.x=Math.PI/2;const rot=new T.Group;f.add(rot);for(let i=0;i<7;i++){const b=new T.Group;b.rotation.y=i*.9;rot.add(b);box(b,r*.8,1.5,r*.35,0x777f88,r*.45).rotation.x=.4}cyl(rot,r*.22,5,0xe0a526);fans.push(rot);return rot}
+function mk(k){const g=new T.Group;
+if(k==='cpu'){box(g,54,4,54,0x2f7d4f,0,2);box(g,38,4,38,0xc9ced1,0,6);box(g,7,1,7,0xffd23f,-22,5,22)}
+if(k==='ram'){box(g,8,22,100,0x2b2f36,0,11);box(g,8,4,100,rgb,0,24)}
+if(k==='ssd'){box(g,100,3,14,0x1d2b53,0,2);[-30,0,28].forEach(x=>box(g,20,3,10,0x111111,x,4))}
+if(k==='cool'){box(g,62,3,62,0x8b939a,0,0);if(isAio()){cyl(g,23,20,0x171b20,0,12);add(g,new T.TorusGeometry(16,2.5,8,32),rgb,0,23).rotation.x=Math.PI/2}else{for(let i=0;i<9;i++)box(g,42,2,54,0xb8c0c4,0,5+i*4);fan(g,23,0,43,0)}}
+if(k==='psu'){box(g,130,100,36,0x2d2f33,0,50);fan(g,15,-30,103,0);box(g,40,1,14,0xc9a227,30,101)}
+if(k==='gpu'){box(g,170,56,18,0x3a3f47,0,28,10);box(g,170,58,3,0x8b939a,0,29,-1);box(g,140,3,5,rgb,0,57,10);box(g,5,66,34,0xcccccc,-88,33,8);(get('gpu')[2].p>=65?[-55,0,55]:[-38,38]).forEach(x=>fan(g,22,x,29,20).parent.rotation.x=Math.PI/2)}
+if(k==='mb'){const b=board();b.position.set(25,0,15);g.add(b);[['cpu',140,90,9],['ram',206,95,8],['ram',228,95,8],['ssd',150,160,7],['cool',140,90,14]].forEach(([n,x,y,h])=>{const m=mk(n);m.position.set(x-155,h,y-160);g.add(m)})}
+const c={atx:[16,54,0xeeeeee],eps:[38,16,0xdddddd],pcie:[34,16,0x222222],fp:[42,14,0xd35400]}[k];if(c)box(g,c[0],12,c[1],c[2],0,8);
+return g}
+function board(){const g=new T.Group,at=(w,h,d,c,x,y,z=6)=>box(g,w,h,d,c,x-180,z,y-175);
+at(230,6,280,0x14624f,155,160,3);at(22,26,90,0x999999,53,90,19);at(60,4,60,0xdddddd,140,90,8);[195,206,217,228].forEach(x=>at(5,6,100,0x111111,x,95,9));at(108,3,16,0x222222,154,160);at(190,8,10,0x151515,155,195,10);at(60,8,8,0x151515,90,254,10);at(12,12,54,0x111111,258,105,12);at(38,10,16,0x111111,74,34,11);at(42,8,14,0x111111,230,290,10);
+for(let i=0;i<14;i++)at(10,7,10,0x55606a,55+(i%4)*14,200+(i>>2)*22,9);return g}
+function build3(){sc=new T.Scene;sc.background=new T.Color(0x202a30);parts=[];fans=[];levers=[];screws=[];flows=[];ghost=null;gk='';
+rgb=new T.MeshBasicMaterial({color:0x33ccff});sc.add(new T.HemisphereLight(0xdfefff,0x2a2018,.8));const d=new T.DirectionalLight(0xffffff,.75);d.position.set(180,330,320);d.castShadow=true;d.shadow.mapSize.set(1024,1024);d.shadow.bias=-.001;Object.assign(d.shadow.camera,{left:-350,right:350,top:350,bottom:-350,far:1200});sc.add(d);
+upr=mode!=='build'||step>=11;W=new T.Group;W.rotation.x=upr?Math.PI/2:0;sc.add(W);floor=box(sc,900,8,700,0x8a6a45,0,upr?-262:-14,40);
+const P=(name,fn,obj,h=0)=>{obj.position.y+=h;W.add(obj);parts.push({name,fn,obj,y:obj.position.y,t:9,was:fn()});obj.visible=fn()};
+const at=(o,x,y)=>{o.position.copy(V(x,y));return o},inC=()=>step>=11,brd=()=>!inC()||has(13);
+const B=(g,w,d,h,c,x,y,z)=>box(g,w,h,d,c,x-180,z,y-175);/* rộng, cao 2D, sâu */
+const cs=new T.Group,fr=0x3b4249;B(cs,340,338,4,0x252b31,180,179,-8);
+[12,346].forEach(y=>[-8,150].forEach(z=>B(cs,344,8,8,fr,180,y,z)));[12,348].forEach(x=>{[-8,150].forEach(z=>B(cs,8,342,8,fr,x,179,z));[12,346].forEach(y=>B(cs,8,8,166,fr,x,y,71))});
+B(cs,336,4,158,0x30363c,180,12,71);B(cs,336,4,158,0x30363c,180,348,71);
+[12,348].forEach(x=>{for(let y=28;y<300;y+=14)B(cs,3,4,150,0x59626a,x,y,71);B(cs,4,42,158,fr,x,325,71)});
+B(cs,336,5,150,0x454d55,180,303,70);const sm=cs.children[cs.children.length-1];sm.material=new T.MeshStandardMaterial({color:0x6a747d,transparent:true,opacity:.28,depthWrite:false});sm.castShadow=false;B(cs,336,7,5,0x454d55,180,343,148);[40,320].forEach(x=>B(cs,30,12,120,0x111111,x,356,70));
+B(cs,44,30,6,fr,322,30,146);
+[[290,105],[100,16],[290,165],[230,302]].forEach(([x,y])=>add(cs,new T.TorusGeometry(9,3,8,20),0x0c0c0c,x-180,-5,y-175).rotation.x=Math.PI/2);if(mode==='build'){const see=new T.MeshStandardMaterial({color:0x8b98a3,transparent:true,opacity:.14,depthWrite:false});cs.children.forEach(m=>{if(m.position.x===168||m.position.y===150){m.material=see;m.castShadow=false}})}P('case',inC,cs);
+const pw=new T.Group;cyl(pw,11,8,0xc9ced1,0,0);add(pw,new T.TorusGeometry(7,1.5,8,24),rgb,0,5).rotation.x=Math.PI/2;at(pw,320,30);pw.position.y=152;P('case',inC,pw);
+const bd=new T.Group;bd.add(board());P('board',brd,bd);
+P('cpu',()=>brd()&&has(1),at(mk('cpu'),140,90),9);[206,228].forEach((x,i)=>P('ram',()=>brd()&&has(4+i),at(mk('ram'),x,95),8));
+P('ssd',()=>brd()&&has(6),at(mk('ssd'),150,160),7);P('cool',()=>brd()&&has(9),at(mk('cool'),140,90),14);
+P('psu',()=>has(11),at(mk('psu'),90,325),-4);P('gpu',()=>has(15),at(mk('gpu'),155,195),7);
+[[326,110,60],[326,200,60],[28,70,85]].forEach(([x,y,z])=>{const f=new T.Group;fan(f,24,0,0,0);f.rotation.z=Math.PI/2;at(f,x,y).position.y=z;P('cf',inC,f)});
+if(isAio()){const r=new T.Group;B(r,170,20,62,0x1b1f23,180,28,92);[138,188,238].forEach(x=>{fan(r,22,x-180,92,45-175).parent.rotation.x=0});r.children.slice(-3).forEach(f=>f.position.set(f.position.x,f.position.y,45-175));
+const hose=new T.MeshStandardMaterial({color:0x222a31,transparent:true,opacity:.6,depthWrite:false});
+[0,14].forEach(o=>{const c=new T.CubicBezierCurve3(V(158,82+o,34),V(215+o,82+o,48),V(252+o,86+o,92),V(252+o,34,92));add(r,new T.TubeGeometry(c,64,5.5,12),hose);for(let i=0;i<6;i++)flows.push({m:add(r,new T.SphereGeometry(2.6,8,8),rgb),c,o:i/6})});P('aio',()=>has(13)&&has(9),r)}
+const paths={atx:[[290,105,-6],[288,105,30],[268,105,30],[258,105,16]],eps:[[100,16,-6],[96,17,26],[78,22,28],[74,34,16]],pcie:[[290,165,-6],[288,170,62],[250,186,72],[228,196,64]],fp:[[230,302,-6],[230,300,22],[230,294,22],[230,290,12]]};
+Object.entries(paths).forEach(([k,pts],i)=>{const c=new T.CatmullRomCurve3(pts.map(a=>V(...a))),g=new T.Group,w=add(g,new T.TubeGeometry(c,40,k==='atx'?5:3,8),0x15171a),[x,y,z]=pts[3],plug=at(mk(k),x,y);plug.position.y=z-8;g.add(plug);P('wire',()=>has(16+i),g);Object.assign(parts[parts.length-1],{wire:w,plug})});
+const lv=(x,y,len,open,fn)=>{const g=G(W,x,y,13);box(g,4,4,len,0xdddddd,0,0,-len/2);levers.push({g,fn,open,v:0,b:brd})};
+lv(175,120,60,1.1,()=>has(0)&&!has(2));[206,228].forEach(x=>lv(x,151,8,-1,()=>has(3)&&!has(x===206?4:5)));
+[7,10,12,14].forEach(s=>STEPS[s][2].p.forEach(([x,y],i)=>{const g=G(W,x,y,SH[s]);cyl(g,s===12?5:4.5,s===12?6:3,s===12?0xc9a227:0xdddddd);box(g,7,1,1.5,0x333333,0,s===12?3.5:2);screws.push({g,s,i,y:SH[s],k:0})}));
+mark=add(W,new T.TorusGeometry(13,2,8,32),new T.MeshBasicMaterial({color:0xffd23f,depthTest:false,transparent:true}));mark.renderOrder=9;mark.rotation.x=Math.PI/2;
+blob=add(W,new T.SphereGeometry(16,20,12),0xd5dade);nozzle=G(W,140,90,90);cyl(nozzle,9,45,0x3b82f6,0,25);cyl(nozzle,3,16,0xcccccc,0,-5);
+tool=new T.Group;W.add(tool);cyl(tool,2.5,44,0xbbbbbb,0,25);cyl(tool,9,30,0xd9480f,0,62);
+glass=box(W,328,2,326,new T.MeshStandardMaterial({color:0x99ccee,transparent:true,opacity:.09,roughness:.05,metalness:.4,depthWrite:false}),0,151,4);glass.castShadow=glass.receiveShadow=false;glass.visible=mode!=='build'}
+const SH={7:12,10:17,12:-3,14:8};
+const DH={cpu:9,ram:8,ssd:7,cool:14,psu:-4,mb:0,gpu:7,atx:8,eps:8,pcie:56,fp:4};
+const hgt=()=>STEPS[step]&&STEPS[step][0]==='drag'?DH[STEPS[step][2].k]:step===20?156:step===8?20:SH[step]!==undefined?SH[step]+3:14;
+const near2=(a,b,r)=>Math.hypot(a[0]-b[0],a[1]-b[1])<r;
+function focus(){if(mode!=='build')return[180,180,400,400];const s=STEPS[step];if(!s)return[180,180,400,400];const [t,,d]=s;
+if(t==='drag')return[180,(d.to[1]+400)/2,d.k==='mb'||d.k==='gpu'?350:270,430-d.to[1]+70];
+const p=t==='hold'?[140,90]:d.p[sub]||d.p[0];return[p[0],p[1],190,190]}
+let last=0;function loop(now){if(dead)return;requestAnimationFrame(loop);if(!cv.isConnected||use2d){last=now;return}const dt=Math.min(.05,(now-last)/1000||.016);last=now;const e=1-Math.exp(-dt*7);
+const w=cv.clientWidth,h=Math.round(SMALL()?(mode==='build'?Math.max(320,innerHeight-(cv.getBoundingClientRect().top+scrollY)-96):Math.min(w*1.3,innerHeight*.55)):Math.min(w*1.45,innerHeight*(mode==='build'?.8:.6)));if(cv.height!==Math.round(h*ren.getPixelRatio())||cv.width!==Math.round(w*ren.getPixelRatio())){ren.setSize(w,h,false);cv.style.height=h+'px';cam.aspect=w/h;cam.updateProjectionMatrix()}
+upr=mode!=='build'||step>=11;W.rotation.x+=((upr?Math.PI/2:0)-W.rotation.x)*e;W.updateMatrixWorld();floor.position.y+=((upr?-262:-14)-floor.position.y)*e;
+const f=focus(),tg=W.localToWorld(V(f[0],f[1],upr?40:0)),want=[tg.x,tg.y,tg.z,Math.max(f[2]/cam.aspect,f[3])/.7*view.z*(upr?1.08:1),upr?.5:0,upr?1.36:.55];cur=cur||want.slice();want.forEach((v,i)=>cur[i]+=(v-cur[i])*e*.7);
+const [tx,ty,tz,dist,bt,bp]=cur,sh=Math.max(0,1-(now-shakeT)/400),sx=Math.sin(now/22)*sh*9,th=bt+view.th,ph=Math.max(.05,Math.min(1.85,bp+view.phi));
+cam.position.set(tx+dist*Math.sin(ph)*Math.sin(th),ty+dist*Math.cos(ph),tz+dist*Math.sin(ph)*Math.cos(th));cam.lookAt(tx,ty,tz);
+if(step!==prev[0]||sub!==prev[1]){const ps=prev[0];if([7,10,12,14].includes(ps)&&(step>ps||sub>prev[1])){const p=STEPS[ps][2].p[prev[1]];if(p){tool.position.copy(V(...p,SH[ps]));toolT=0}}prev=[step,sub]}
+for(const p of parts){const v=p.fn();if(v&&!p.was)p.t=0;p.was=v;p.obj.visible=v;p.t+=dt;const t=p.t;
+if(p.wire){const k=Math.min(1,t/.7),n=p.wire.geometry.index.count;p.wire.geometry.setDrawRange(0,Math.floor(n*k/3)*3);p.plug.visible=k>.9}
+else if(!['case','board','cf'].includes(p.name))p.obj.position.y=p.y+(t<.25?45*(1-(t/.25)**2):t<.6?-4*Math.sin((t-.25)*18)*(.6-t)*2:0)}
+for(const l of levers){l.g.visible=l.b();l.v=(l.v+((l.fn()?l.open:0)-l.g.rotation.x)*.18)*.76;l.g.rotation.x+=l.v}
+for(const s of screws){const done=step>s.s||step===s.s&&sub>s.i;s.k+=((done?1:0)-s.k)*e;s.g.visible=done&&(s.s<11?!(step>=11&&!has(13)):step>=11&&(s.s===12?!has(13):true));s.g.position.y=s.y+6*(1-s.k);s.g.rotation.y=s.k*19}
+toolT+=dt;tool.visible=toolT<.55;tool.rotation.y+=dt*22;if(toolT<.55)tool.position.y-=dt*12;
+const st=mode==='build'&&STEPS[step];
+mark.visible=!!st&&st[0]!=='hold';if(mark.visible){const p=st[0]==='tap'?st[2].p[sub]||st[2].p[0]:st[2].to;mark.position.copy(V(...p,hgt()+1));mark.scale.setScalar(1+Math.sin(now/180)*.18)}
+blob.visible=step===8&&amt>0||step===9;blob.position.copy(V(140,90,19));blob.scale.set(.2+amt/90,.12+amt/500,.2+amt/90);
+nozzle.visible=!!st&&step===8;nozzle.position.y+=((on?32:80)-nozzle.position.y)*e;
+if(st&&st[0]==='drag'){const k=st[2].k,key=step+k;if(gk!==key){if(ghost)W.remove(ghost);ghost=mk(k);gk=key;W.add(ghost);ghost.position.copy(V(180,395,10))}
+const p=drag&&drag.p&&drag.moved?drag.p:[180,395],big=k==='mb'&&p[1]<350,s=k==='mb'?(big?1:.3):1;ghost.visible=true;ghost.position.lerp(V(p[0]+sx,p[1],drag&&drag.moved?DH[k]:10),1-Math.exp(-dt*18));ghost.scale.setScalar(ghost.scale.x+(s-ghost.scale.x)*e*2);ghost.rotation.y+=(-rot*Math.PI/180-ghost.rotation.y)*e*2;ghost.rotation.z=Math.sin(now/30)*sh*.25}else if(ghost)ghost.visible=false;
+const load=mode==='bench'?26:mode==='on'?9:0;fans.forEach(r=>r.rotation.y+=load*dt);
+if(load){rgb.color.setHSL((now/5000)%1,.9,.45+.18*Math.sin(now/600))}else rgb.color.set(0x667788);
+flows.forEach(q=>{q.m.visible=!!load;q.c.getPointAt((q.o+now/(mode==='bench'?900:2200))%1,q.m.position)});
+ren.render(sc,cam)}
+// điều khiển: chạm đúng đối tượng thì chơi, chạm chỗ trống thì xoay
+const ray=new T.Raycaster,plane=new T.Plane(new T.Vector3(0,1,0),-14),pts=new Map;let gesture;
+const hit=e=>{const r=cv.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);plane.constant=-hgt();const v=ray.ray.clone().applyMatrix4(W.matrixWorld.clone().invert()).intersectPlane(plane,new T.Vector3);return v?[v.x+180,v.z+175]:[-999,-999]};
+const send=(n,e,p)=>{const s=document.getElementById('wb');if(s&&s['on'+n])s['on'+n]({p,pointerId:e.pointerId})};
+let down=[0,0],lifted=false;
+const above=e=>({clientX:e.clientX,clientY:e.clientY-(lifted?60:0),pointerId:e.pointerId});
+const zoom=k=>view.z=Math.max(.45,Math.min(2,view.z*k));
+cv.onpointerdown=e=>{down=[e.clientX,e.clientY];lifted=false;cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size>1){send('pointercancel',e);gesture='pinch';return}
+const p=hit(e),st=mode==='build'&&STEPS[step];const play=st&&(st[0]==='drag'?near2(p,[180,395],60):st[0]==='hold'?near2(p,[140,90],45):st[2].p.some(q=>near2(p,q,TOUCH?32:24)));gesture=play?'play':'orbit';if(play)send('pointerdown',e,p)};
+cv.onpointermove=e=>{const o=pts.get(e.pointerId);if(!o)return;const n=[e.clientX,e.clientY];
+if(gesture==='pinch'&&pts.size===2){const other=[...pts].find(x=>x[0]!==e.pointerId)[1];zoom(Math.hypot(o[0]-other[0],o[1]-other[1])/(Math.hypot(n[0]-other[0],n[1]-other[1])||1))}
+else if(gesture==='orbit'){view.th-=(n[0]-o[0])*.008;view.phi=Math.max(-1,Math.min(.8,view.phi-(n[1]-o[1])*.006))}
+else if(gesture==='play'){if(TOUCH&&STEPS[step]&&STEPS[step][0]==='drag'&&Math.hypot(n[0]-down[0],n[1]-down[1])>10)lifted=true;send('pointermove',e,hit(above(e)))}pts.set(e.pointerId,n)};
+cv.onpointerup=cv.onpointercancel=e=>{pts.delete(e.pointerId);if(gesture==='play'){send('pointerup',e,hit(above(e)))}if(!pts.size)gesture=null};
+cv.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.1:.9)};
+function mount(m){if(dead)return;mode=m;const svg=app.querySelector('svg'),wrap=document.createElement('div');wrap.innerHTML='<p style="margin:0 0 6px"><button type="button">Đặt lại góc nhìn</button> <button type="button">Phóng to</button> <button type="button">Thu nhỏ</button> <button type="button"></button></p>';
+[()=>view={th:0,phi:0,z:1},()=>zoom(.85),()=>zoom(1.18)].forEach((fn,i)=>wrap.querySelectorAll('button')[i].onclick=ev=>{ev.stopPropagation();fn()});wrap.appendChild(cv);wrap.style.color='var(--ink)';
+const bt=wrap.querySelectorAll('button'),apply=()=>{cv.style.display=use2d?'none':'block';if(svg)svg.style.display=use2d?'':'none';[0,1,2].forEach(i=>bt[i].hidden=use2d);bt[3].textContent=use2d?'Chuyển 3D':'Chuyển 2D'};
+bt[3].onclick=ev=>{ev.stopPropagation();use2d=!use2d;pts.clear();gesture=null;cur=null;apply()};
+if(svg)svg.before(wrap);else app.prepend(wrap);apply();
+cam=new T.PerspectiveCamera(40,1,1,4000);cv.width=0;cur=null;pts.clear();prev=[step,sub];build3()}
+cv.addEventListener('webglcontextlost',()=>{dead=true;const s=document.getElementById('wb');cv.parentNode&&cv.parentNode.remove();if(s)s.style.display=''});
+const b0=bench;bench=function(){b0();mount('build')};const p0=powerOn;powerOn=function(){p0();mount('on')};
+const r0=run;run=function(){r0();if(/\/100/.test(app.innerHTML))mount('bench')};
+const f0=fail;fail=function(t){shakeT=performance.now();f0(t)};
+requestAnimationFrame(loop)})();
+start();
+</script>
+</body>
+</html>
